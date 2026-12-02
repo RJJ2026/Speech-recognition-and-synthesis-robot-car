@@ -4,6 +4,18 @@
 #include <termios.h>
 #include <unistd.h>
 #include <cmath>
+//lidar navigation classes 
+#include <cerrno>
+#include <chrono>
+#include <mutex>
+#include <thread>
+#include <string>
+#include <vector>
+#include <limits>
+#include <queue>
+#include <algorithm>
+#include "lidar.h"
+#include "navigator.h"
 
 static const float SPEED = 0.4f;
 // Backup limit, in case the main program hangs while the robot is moving.
