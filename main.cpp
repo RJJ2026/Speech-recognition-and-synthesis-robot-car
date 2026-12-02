@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <chrono>
-
+#include "sl_lidar.h"
+#include "sl_lidar_driver.h"
+#include <unistd.h>
 #include <vosk_api.h>
 #include <pulse/simple.h>
 #include <pulse/error.h>
@@ -18,6 +20,23 @@
 #include "robot.h"
 
 using namespace std;
+//Lidar parameters
+const float MAX_RANGE = 3.0f; 
+const float MIN_VALID = 0.05f;
+const float ROBOT_RADIUS = 0.15f;
+const float SAFETY_MARGIN = 0.10f;
+const float FREE_DIST = 0.60f;
+const float STOP_DIST = 0.30f;
+const float SLOW_DIST = 0.90f;
+const float MAX_PERCENT = 25.0f;
+const float TURN_GAIN = 0.6f;
+const int LOOP_MS = 100;
+const int SCAN_STALE_MS = 400;
+
+struct Scan {
+    std::array<float, 360> r{};
+};
+
 
 // Safety: the robot stops by itself after this many seconds of movement.
 // Set to 0 to disable.
