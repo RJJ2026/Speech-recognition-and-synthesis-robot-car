@@ -1,5 +1,3 @@
-//main.cpp
-
 
 #include <iostream>
 #include <string>
@@ -9,9 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <chrono>
-#include "sl_lidar.h"
-#include "sl_lidar_driver.h"
-#include <unistd.h>
+
 #include <vosk_api.h>
 #include <pulse/simple.h>
 #include <pulse/error.h>
@@ -20,23 +16,6 @@
 #include "robot.h"
 
 using namespace std;
-//Lidar parameters
-const float MAX_RANGE = 3.0f; 
-const float MIN_VALID = 0.05f;
-const float ROBOT_RADIUS = 0.15f;
-const float SAFETY_MARGIN = 0.10f;
-const float FREE_DIST = 0.60f;
-const float STOP_DIST = 0.30f;
-const float SLOW_DIST = 0.90f;
-const float MAX_PERCENT = 25.0f;
-const float TURN_GAIN = 0.6f;
-const int LOOP_MS = 100;
-const int SCAN_STALE_MS = 400;
-
-struct Scan {
-    std::array<float, 360> r{};
-};
-
 
 // Safety: the robot stops by itself after this many seconds of movement.
 // Set to 0 to disable.
@@ -104,7 +83,7 @@ bool processCommand(string command, Robot& robot, bool& moving) {
     transform(command.begin(), command.end(), command.begin(),
               [](unsigned char c) { return static_cast<char>(tolower(c)); });
 
-    cout << "You said: " << command << endl;
+    cout << "DEBUG - Recognized command: [" << command << "]" << endl;
 
     // ----- Safety commands first -----
     if (has(command, "stop")) {
@@ -118,6 +97,28 @@ bool processCommand(string command, Robot& robot, bool& moving) {
         moving = false;
         speak("Goodbye! Shutting down.");
         return false;
+    }
+    else if ((has(command, "forward") || has(command, "ahead")) &&
+        has(command, "right")) {
+        speak("Moving forward right.");
+        robot.forwardRight();
+        moving = true;
+    }
+    else if ((has(command, "forward") || has(command, "ahead")) &&
+             has(command, "left")) {
+        speak("Moving forward left.");
+        robot.forwardLeft();
+        moving = true;
+    }
+    else if (has(command, "back") && has(command, "right")) {
+        speak("Moving backward right.");
+        robot.backRight();
+        moving = true;
+    }
+    else if (has(command, "back") && has(command, "left")) {
+        speak("Moving backward left.");
+        robot.backLeft();
+        moving = true;
     }
 
     // ----- Movement -----
@@ -139,87 +140,7 @@ bool processCommand(string command, Robot& robot, bool& moving) {
     else if (has(command, "rotate left") || has(command, "turn left")) {
         speak("Rotating left.");
         robot.rotateLeft();
-        moving =#include "robot.h"
-#include <cstdio>
-#include <fcntl.h>
-#include <termios.h>
-#include <unistd.h>
-
-static const float SPEED = 0.4f;
-// Backup limit, in case the main program hangs while the robot is moving.
-static const auto MAX_MOVE = std::chrono::seconds(6);
-
-Robot::~Robot() { shutDown(); }
-
-bool Robot::init(const char* port) {
-    fd_ = open(port, O_RDWR | O_NOCTTY);
-    if (fd_ < 0) {
-        perror(port);
-        return false;
-    }
-    termios tty{};
-    if (tcgetattr(fd_, &tty) != 0) {
-        perror("tcgetattr");
-        close(fd_);
-        fd_ = -1;
-        return false;
-    }
-    cfmakeraw(&tty);
-    cfsetispeed(&tty, B115200);
-    cfsetospeed(&tty, B115200);
-    tty.c_cflag |= CLOCAL | CREAD;
-    tcsetattr(fd_, TCSANOW, &tty);
-
-    running_ = true;
-    thread_ = std::thread(&Robot::heartbeat, this);
-    return true;
-}
-
-void Robot::send() {
-    if (fd_ >= 0 && write(fd_, command_.data(), command_.size()) < 0)
-        perror("serial write");
-}
-
-// The board stops if it hears nothing for 0.5 s, so repeat the command.
-void Robot::heartbeat() {
-    while (running_) {
-        {
-            std::lock_guard<std::mutex> guard(lock_);
-            if (std::chrono::steady_clock::now() - setAt_ > MAX_MOVE)
-                command_ = "0 0 0\n";
-            send();
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-}
-
-void Robot::set(float vx, float vy, float w) {
-    char text[48];
-    snprintf(text, sizeof(text), "%.2f %.2f %.2f\n", vx, vy, w);
-    std::lock_guard<std::mutex> guard(lock_);
-    command_ = text;
-    setAt_ = std::chrono::steady_clock::now();
-    send();
-}
-
-void Robot::forward()     { set(SPEED, 0, 0); }
-void Robot::backward()    { set(-SPEED, 0, 0); }
-void Robot::strafeRight() { set(0, SPEED, 0); }
-void Robot::strafeLeft()  { set(0, -SPEED, 0); }
-void Robot::rotateRight() { set(0, 0, SPEED); }
-void Robot::rotateLeft()  { set(0, 0, -SPEED); }
-void Robot::stop()        { set(0, 0, 0); }
-
-void Robot::shutDown() {
-    running_ = false;
-    if (thread_.joinable()) thread_.join();
-    if (fd_ >= 0) {
-        stop();
-        close(fd_);
-        fd_ = -1;
-    }
-}
- true;
+        moving = true;
     }
     else if (has(command, "forward") || has(command, "ahead")) {
         speak("Moving forward.");
@@ -256,9 +177,9 @@ void Robot::shutDown() {
         speak("You can say forward, back, strafe left, strafe right, "
               "rotate left, rotate right, stop, time, date, or goodbye.");
     }
-    else {
-        speak("Sorry, I did not understand that command.");
-    }
+   else {
+    speak("Sorry, I did not understand that command.");
+}
 
     return true;
 }
