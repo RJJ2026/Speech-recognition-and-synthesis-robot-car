@@ -1,10 +1,9 @@
-//robot.cpp
-
 #include "robot.h"
 #include <cstdio>
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
+#include <cmath>
 
 static const float SPEED = 0.4f;
 // Backup limit, in case the main program hangs while the robot is moving.
@@ -34,6 +33,12 @@ bool Robot::init(const char* port) {
     running_ = true;
     thread_ = std::thread(&Robot::heartbeat, this);
     return true;
+}
+// Move in any direction. Angle is clockwise from straight ahead:
+// 0 = forward, 45 = forward-right, 90 = strafe right, 180 = backward, 270 = strafe left.
+void Robot::moveAngle(float degrees) {
+    float rad = degrees * 3.14159265f / 180.0f;
+    set(SPEED * cosf(rad), SPEED * sinf(rad), 0);
 }
 
 void Robot::send() {
@@ -70,7 +75,10 @@ void Robot::strafeLeft()  { set(0, -SPEED, 0); }
 void Robot::rotateRight() { set(0, 0, SPEED); }
 void Robot::rotateLeft()  { set(0, 0, -SPEED); }
 void Robot::stop()        { set(0, 0, 0); }
-
+void Robot::forwardRight()  { set(SPEED, SPEED, 0); }
+void Robot::forwardLeft()   { set(SPEED, -SPEED, 0); }
+void Robot::backRight() { set(-SPEED, SPEED, 0); }
+void Robot::backLeft()  { set(-SPEED, -SPEED, 0); }
 void Robot::shutDown() {
     running_ = false;
     if (thread_.joinable()) thread_.join();
