@@ -1,0 +1,240 @@
+#include <Arduino.h>
+#include <CytronMotorDriver.h>
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+
+// Motor order: front left, front right, rear left, rear right.
+CytronMD frontLeft (PWM_PWM, 8, 9);
+CytronMD frontRight(PWM_PWM, 10, 11);
+CytronMD rearLeft  (PWM_PWM, 12, 13);
+CytronMD rearRight (PWM_PWM, 14, 15);
+
+CytronMD* motors[4] = {
+  &frontLeft, &frontRight, &rearLeft, &rearRight
+};
+
+const uint8_t ENC_A[4] = {0, 2, 4, 6};
+const uint8_t ENC_B[4] = {1, 3, 5, 7};
+
+// Change individual signs if needed during wheel testing.
+const int MOTOR_SIGN[4]   = {1, 1, 1, 1};
+const int ENCODER_SIGN[4] = {-1, 1, -1, 1};
+
+volatile int32_t encoderCount[4] = {0, 0, 0, 0};
+
+const unsigned long COMMAND_TIMEOUT_MS = 1500;
+const unsigned long REPORT_INTERVAL_MS = 200;
+
+unsigned long lastDriveCommandMs = 0;
+unsigned long lastReportMs = 0;
+
+bool estopLatched = false;
+
+char rxBuffer[96];
+size_t rxLength = 0;
+bool rxOverflow = false;
+
+void stopAllMotors() {
+  for (int i = 0; i < 4; i++) {
+    motors[i]->setSpeed(0);
+  }
+}
+
+// Count on both edges of A, using B to determine direction.
+// This is x2 decoding, not x4 decoding.
+void updateEncoder(uint8_t index) {
+  bool a = digitalRead(ENC_A[index]);
+  bool b = digitalRead(ENC_B[index]);
+
+  int step = (a == b) ? 1 : -1;
+  encoderCount[index] += step * ENCODER_SIGN[index];
+}
+
+void encoderFL() { updateEncoder(0); }
+void encoderFR() { updateEncoder(1); }
+void encoderRL() { updateEncoder(2); }
+void encoderRR() { updateEncoder(3); }
+
+void snapshotCounts(int32_t counts[4]) {
+  noInterrupts();
+  for (int i = 0; i < 4; i++) {
+    counts[i] = encoderCount[i];
+  }
+  interrupts();
+}
+
+void resetCounts() {
+  noInterrupts();
+  for (int i = 0; i < 4; i++) {
+    encoderCount[i] = 0;
+  }
+  interrupts();
+}
+
+void reportEncoders() {
+  int32_t counts[4];
+  snapshotCounts(counts);
+
+  Serial.print("ENC ");
+  for (int i = 0; i < 4; i++) {
+    Serial.print((long)counts[i]);
+    Serial.print(i == 3 ? '\n' : ' ');
+  }
+}
+
+bool parseWheelCommand(const char* line, int values[4]) {
+  int consumed = 0;
+
+  int parsed = sscanf(
+    line,
+    "WHEELS %d %d %d %d %n",
+    &values[0], &values[1],
+    &values[2], &values[3],
+    &consumed
+  );
+
+  if (parsed != 4 || consumed == 0) return false;
+  if (line[consumed] != '\0') return false;
+
+  for (int i = 0; i < 4; i++) {
+    if (values[i] < -100 || values[i] > 100) return false;
+  }
+
+  return true;
+}
+
+void handleCommand(char* line) {
+  while (isspace((unsigned char)*line)) line++;
+
+  size_t length = strlen(line);
+  while (length > 0 &&
+         isspace((unsigned char)line[length - 1])) {
+    line[--length] = '\0';
+  }
+
+  if (length == 0) return;
+
+  if (strcmp(line, "ESTOP") == 0) {
+    estopLatched = true;
+    stopAllMotors();
+    Serial.println("OK ESTOP");
+    return;
+  }
+
+  if (strcmp(line, "STOP") == 0) {
+    stopAllMotors();
+    Serial.println("OK STOP");
+    return;
+  }
+
+  if (strcmp(line, "CLEAR_ESTOP") == 0) {
+    stopAllMotors();
+    estopLatched = false;
+    Serial.println("OK CLEAR_ESTOP");
+    return;
+  }
+
+  if (strcmp(line, "ENC?") == 0) {
+    reportEncoders();
+    return;
+  }
+
+  if (strcmp(line, "ZERO_ENCODERS") == 0) {
+    stopAllMotors();
+    resetCounts();
+    Serial.println("OK ZERO_ENCODERS");
+    return;
+  }
+
+  int values[4];
+
+  if (!parseWheelCommand(line, values)) {
+    stopAllMotors();
+    Serial.println("ERR INVALID_COMMAND");
+    return;
+  }
+
+  if (estopLatched) {
+    stopAllMotors();
+    Serial.println("ERR ESTOP_LATCHED");
+    return;
+  }
+
+  for (int i = 0; i < 4; i++) {
+    int pwm = values[i] * 255 / 100;
+    motors[i]->setSpeed(pwm * MOTOR_SIGN[i]);
+  }
+
+  lastDriveCommandMs = millis();
+}
+
+void readSerialCommands() {
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+
+    if (c == '\n') {
+      if (rxOverflow) {
+        stopAllMotors();
+        Serial.println("ERR LINE_TOO_LONG");
+      } else {
+        rxBuffer[rxLength] = '\0';
+        handleCommand(rxBuffer);
+      }
+
+      rxLength = 0;
+      rxOverflow = false;
+    } else if (!rxOverflow) {
+      if (rxLength < sizeof(rxBuffer) - 1) {
+        rxBuffer[rxLength++] = c;
+      } else {
+        rxOverflow = true;
+        stopAllMotors();
+      }
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  stopAllMotors();
+
+  for (int i = 0; i < 4; i++) {
+    // Assumes externally conditioned 3.3 V logic signals.
+    pinMode(ENC_A[i], INPUT);
+    pinMode(ENC_B[i], INPUT);
+  }
+
+  attachInterrupt(digitalPinToInterrupt(ENC_A[0]),
+                  encoderFL, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(ENC_A[1]),
+                  encoderFR, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(ENC_A[2]),
+                  encoderRL, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(ENC_A[3]),
+                  encoderRR, CHANGE);
+
+  lastDriveCommandMs = millis();
+  lastReportMs = millis();
+
+  Serial.println("READY");
+}
+
+void loop() {
+  readSerialCommands();
+
+  unsigned long now = millis();
+
+  if (now - lastDriveCommandMs >= COMMAND_TIMEOUT_MS) {
+    stopAllMotors();
+  }
+
+  if (now - lastReportMs >= REPORT_INTERVAL_MS) {
+    lastReportMs = now;
+
+    // Avoid waiting on telemetry if the host is not reading.
+    if (Serial && Serial.availableForWrite() >= 64) {
+      reportEncoders();
+    }
+  }
+}
