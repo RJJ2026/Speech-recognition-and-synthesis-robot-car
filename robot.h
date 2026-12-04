@@ -21,6 +21,9 @@ public:
     void strafeLeft();
     void rotateRight();
     void rotateLeft();
+void forwardRight(); void forwardLeft();
+void backRight();    void backLeft();
+void moveAngle(float degrees);
     void stop();
     void shutDown();
 
