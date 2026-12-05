@@ -31,7 +31,7 @@ private:
     void set(float vx, float vy, float w);
     void send();              // call with lock_ held
     void heartbeat(); //background thread function
-
+// lock released
     int fd_ = -1; //file descriptor
     std::string command_ = "0 0 0\n";
     std::chrono::steady_clock::time_point setAt_; //last set command
