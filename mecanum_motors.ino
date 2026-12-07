@@ -5,8 +5,8 @@
 
 const int PIN_A[4] = {8, 10, 12, 14};
 const int PIN_B[4] = {9, 11, 13, 15};
-const int INVERT[4] = {1, 1, 1, 1};       // use -1 for a wheel that runs backwards
-const unsigned long TIMEOUT_MS = 1000;     // stop if the Pi goes quiet
+const int INVERT[4] = {1, 1, 1, 1};       // invert array
+const unsigned long TIMEOUT_MS = 1000;   
 
 char line[64];
 size_t len = 0;
