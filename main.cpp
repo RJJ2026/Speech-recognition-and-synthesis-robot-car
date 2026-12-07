@@ -9,7 +9,7 @@
 #include <chrono>
 
 #include <vosk_api.h>
-#include <pulse/simple.h>
+#include <pulse/simple.h>  //reads mic
 #include <pulse/error.h>
 #include <espeak-ng/speak_lib.h>
 
@@ -19,7 +19,7 @@ using namespace std;
 
 // Safety: the robot stops by itself after this many seconds of movement.
 // Set to 0 to disable.
-static const int MOVE_TIMEOUT_SEC = 5;
+static const int MOVE_TIMEOUT_SEC = 5; //autostop after 5 sec
 
 // ---------------- Text-to-speech ----------------
 void speak(const string& message) {
@@ -40,7 +40,7 @@ void speak(const string& message) {
 }
 
 // ---------------- Extract text from Vosk JSON ----------------
-string getRecognizedText(const string& result) {
+string getRecognizedText(const string& result) {  //passes the voice command
     size_t start = result.find("\"text\"");
     if (start == string::npos) return "";
 
